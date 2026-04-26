@@ -1,0 +1,217 @@
+syntax = "proto3";
+
+package framesync.protocol;
+
+option csharp_namespace = "FrameSync.Protocol";
+
+// 本协议采用“BasePacket + Header + Body bytes”的结构：
+// 1. KCP 每次发送的是一个完整 BasePacket。
+// 2. Header.command 决定 Body bytes 需要反序列化成哪种消息。
+// 3. 帧同步阶段客户端只发送 PlayerInputReq，不上传 Transform 坐标。
+// 4. 服务端广播 FrameInputNotify，里面包含权威输入和轻量状态快照。
+
+// ==================== 基础枚举 ====================
+
+// 错误码。
+// 约定：0 表示成功，非 0 表示失败。
+enum ErrorCode {
+  SUCCESS = 0;
+
+  // 系统错误 1-999
+  SYSTEM_ERROR = 1;
+  PROTOCOL_ERROR = 2;
+  SERVER_BUSY = 3;
+
+  // 协议 / 连接错误 1000-1999
+  PROTOCOL_VERSION_MISMATCH = 1001;
+  CONNECTION_EXPIRED = 1002;
+  INVALID_SESSION = 1003;
+
+  // 房间错误 2000-2999
+  ROOM_NOT_FOUND = 2001;
+  ROOM_FULL = 2002;
+  INVALID_ROOM_STATE = 2003;
+
+  // 战斗错误 3000-3999
+  BATTLE_NOT_FOUND = 3001;
+  INVALID_FRAME = 3002;
+  ACTION_DENIED = 3003;
+}
+
+// 命令字。
+// 客户端和服务端通过 command 判断 body 应该反序列化成哪种消息。
+enum Command {
+  NONE = 0;
+
+  // 系统消息 1-999
+  HEARTBEAT_REQ = 1;
+  HEARTBEAT_RESP = 2;
+  HANDSHAKE_REQ = 3;
+  HANDSHAKE_RESP = 4;
+
+  // 房间消息 1000-1999
+  JOIN_ROOM_REQ = 1001;
+  JOIN_ROOM_RESP = 1002;
+  PLAYER_JOIN_NOTIFY = 1003;
+  PLAYER_LEAVE_NOTIFY = 1004;
+  LOADING_READY_REQ = 1005;
+  GAME_START_NOTIFY = 1006;
+
+  // 帧同步消息 2000-2999
+  PLAYER_INPUT_REQ = 2001;
+  FRAME_INPUT_NOTIFY = 2002;
+  STATE_HASH_REQ = 2003;
+  RESYNC_NOTIFY = 2004;
+
+  // 通用错误
+  ERROR_NOTIFY = 9999;
+}
+
+// 玩家输入按键。
+enum PlayerInputButton {
+  PLAYER_INPUT_BUTTON_NONE = 0;
+  PLAYER_INPUT_BUTTON_SKILL_1 = 1;
+  PLAYER_INPUT_BUTTON_SKILL_2 = 2;
+  PLAYER_INPUT_BUTTON_INTERACT = 3;
+}
+
+// ==================== 通用协议结构 ====================
+
+// 通用协议头。
+// 这里的字段尽量稳定，不要频繁改动。
+message PacketHeader {
+  uint32 command = 1;      // 命令字，对应 Command 枚举
+  uint32 seq = 2;          // 序列号，客户端生成，用于请求 / 响应匹配
+  int32 error_code = 3;    // 错误码，0 表示成功
+  string error_msg = 4;    // 错误信息，成功时为空
+  string route_key = 5;    // 路由键，通常可放 user_id / room_id
+  int64 timestamp = 6;     // 时间戳，毫秒
+  string version = 7;      // 协议版本号，例如 "1.0.0"
+  string signature = 8;    // 签名，后续防篡改时使用，当前可为空
+}
+
+// 基础数据包。
+// UDP + KCP 下每次 Send / Receive 已经是一条完整消息，所以这里不放长度字段。
+// 如果以后改 TCP，长度字段应该由 TCP 传输层追加在 BasePacket 前面。
+message BasePacket {
+  PacketHeader header = 1;
+  bytes body = 2;          // 具体业务消息序列化后的 bytes
+}
+
+// ==================== 通用数据结构 ====================
+
+message PlayerInfo {
+  uint32 player_id = 1;
+  string nickname = 2;
+  bool is_local = 3;
+  // 兼容显示用浮点坐标，逻辑同步以 *_fp 定点坐标为准。
+  // 定点规则：1000 = 1 Unity 米。
+  float position_x = 4;
+  float position_y = 5;
+  float position_z = 6;
+  sint32 position_x_fp = 7;
+  sint32 position_y_fp = 8;
+  sint32 position_z_fp = 9;
+}
+
+// ==================== 系统消息 1-999 ====================
+
+message HeartbeatReq {
+  int64 client_time = 1;
+}
+
+message HeartbeatResp {
+  int64 client_time = 1;
+  int64 server_time = 2;
+}
+
+message HandshakeReq {
+  uint32 protocol_version = 1;
+  string client_version = 2;
+  string device_id = 3;
+}
+
+message HandshakeResp {
+  uint32 protocol_version = 1;
+  int64 server_time = 2;
+  uint32 tick_rate = 3;
+}
+
+// ==================== 房间消息 1000-1999 ====================
+
+message JoinRoomReq {
+  string room_id = 1;
+  string nickname = 2;
+}
+
+message JoinRoomResp {
+  bool success = 1;
+  ErrorCode error_code = 2;
+  string room_id = 3;
+  uint32 local_player_id = 4;
+  uint32 tick_rate = 5;
+  uint32 input_delay_frames = 6;
+  repeated PlayerInfo players = 7;
+}
+
+message PlayerJoinNotify {
+  PlayerInfo player = 1;
+}
+
+message PlayerLeaveNotify {
+  uint32 player_id = 1;
+  string reason = 2;
+}
+
+message LoadingReadyReq {
+  string room_id = 1;
+  uint32 player_id = 2;
+}
+
+message GameStartNotify {
+  uint32 start_frame = 1;
+  int64 server_start_time = 2;
+  uint32 random_seed = 3;
+  repeated PlayerInfo players = 4;
+}
+
+// ==================== 帧同步消息 2000-2999 ====================
+
+message PlayerInput {
+  uint32 player_id = 1;
+  uint32 frame = 2;
+  sint32 move_x = 3;
+  sint32 move_z = 4;
+  repeated PlayerInputButton buttons = 5;
+}
+
+message PlayerInputReq {
+  PlayerInput input = 1;
+}
+
+message FrameInputNotify {
+  uint32 frame = 1;
+  repeated PlayerInput inputs = 2;
+  // 服务端应用完本帧输入后的轻量状态快照。
+  // 当前阶段先用它保证新加入客户端和回滚历史缺失时的位置能追上服务器。
+  repeated PlayerInfo player_states = 3;
+}
+
+message StateHashReq {
+  uint32 player_id = 1;
+  uint32 frame = 2;
+  uint32 hash = 3;
+}
+
+message ResyncNotify {
+  uint32 frame = 1;
+  bytes snapshot = 2;
+  string reason = 3;
+}
+
+// ==================== 通用错误 ====================
+
+message ErrorNotify {
+  ErrorCode error_code = 1;
+  string message = 2;
+}
