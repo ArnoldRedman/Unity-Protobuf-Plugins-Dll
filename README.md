@@ -1,11 +1,14 @@
 # Unity Protobuf Plugins DLL
 
-这是教学用的 Unity Protobuf 插件包。它主要解决两个问题：
+这是个人导出准备的 Unity Protobuf 插件包。它主要解决两个问题：
 
 1. Unity 客户端运行时需要 `Google.Protobuf.dll` 以及相关依赖 DLL。
 2. 客户端和服务端需要用同一份 `.proto` 文件生成 C# 协议代码。
 
-这个仓库不是一个完整游戏工程，而是给课程项目复制使用的 Protobuf 工具包。
+这个仓库不是一个完整游戏工程，而是给其他项目复制使用的 Protobuf 工具包。
+需要注意的是你需要重新设定protobuf/目录下的 build_proto.bat的生成路径
+示例为set "UNITY_GENERATED_DIR=%ROOT_DIR%\SampleFrameSync_Client\Assets\Scripts\Generated"
+或者你可以删掉相关内容，这样就不会去直接复制一份到Unity里面，只会在protobuf/output/下生成对应代码
 
 ## 目录结构
 
@@ -36,7 +39,7 @@ Unity-Protobuf-Plugins-Dll/
 
 这是 Unity 客户端运行 Protobuf 需要的 DLL。
 
-学生需要把整个目录复制到 Unity 工程里：
+需要把整个目录复制到 Unity 工程里：
 
 ```text
 你的Unity工程/
@@ -70,7 +73,7 @@ using Google.Protobuf;
 
 `protoc` 是 Protobuf 官方编译器，用来把 `.proto` 文件生成 C# 代码。
 
-学生不需要手动打开它，通常只需要运行：
+你不需要手动打开它，通常只需要运行：
 
 ```bat
 protobuf\build_proto.bat
@@ -88,7 +91,7 @@ google/protobuf/empty.proto
 google/protobuf/wrappers.proto
 ```
 
-当前课程的 `NetworkMessage.proto` 不一定都会用到它们，但保留这个目录更完整。
+当前的 `NetworkMessage.proto` 不一定都会用到它们，但保留这个目录更完整。
 
 ### protobuf/protos
 
@@ -184,9 +187,10 @@ protobuf\build_proto.bat
 1. 找到 `protobuf/protos` 下面所有 `.proto` 文件。
 2. 使用 `protobuf/bin/protoc.exe` 生成 C# 文件。
 3. 输出到 `protobuf/output/csharp`。
-4. 在 SampleFrameSync 教学项目里，额外复制到 Unity 的 `Assets/Scripts/Generated`。
+4. 之后手动将生成的csharp目录下的所有脚本，额外复制到 Unity 的 `Assets/Scripts/Generated`。
+5. (可选) 再使用一个批处理文件或者在原来的批处理文件上添加，自动将生成的代码复制到对应目录
 
-如果你的工程目录和 SampleFrameSync 不一样，需要根据自己的目录修改 `build_proto.bat` 里的：
+如果你的工程目录和 SampleFrameSync 示例的不一样，需要根据自己的目录修改 `build_proto.bat` 里的：
 
 ```bat
 set "UNITY_GENERATED_DIR=%ROOT_DIR%\SampleFrameSync_Client\Assets\Scripts\Generated"
@@ -196,7 +200,7 @@ set "UNITY_GENERATED_DIR=%ROOT_DIR%\SampleFrameSync_Client\Assets\Scripts\Genera
 
 ## 使用流程
 
-推荐课堂流程：
+推荐流程：
 
 1. 先把 `Plugins/Protobuf` 复制到 Unity：
 
@@ -252,7 +256,7 @@ byte[]
 JoinRoomReq
 ```
 
-在帧同步课程里，Protobuf 主要用来定义：
+在示例proto里，Protobuf 主要用来定义：
 
 - 握手消息
 - 进房消息
@@ -282,7 +286,7 @@ Assets/Plugins/Protobuf
 dotnet add package Google.Protobuf
 ```
 
-但为了让学生看清楚客户端和服务端使用的是同一套协议，本仓库也保留了：
+但为了看清楚客户端和服务端使用的是同一套协议，本仓库也保留了：
 
 ```text
 protobuf/protos/NetworkMessage.proto
@@ -334,23 +338,3 @@ Assets/Scripts/Generated/
 客户端和服务端永远使用同一份 proto。
 每次改 proto 后，两边都重新生成。
 ```
-
-## 教学建议
-
-给学生讲的时候可以这样分层：
-
-```text
-Protobuf 插件 DLL：让 Unity 能运行 Protobuf。
-protoc.exe：把 proto 文件生成 C#。
-NetworkMessage.proto：我们自己制定的通信协议。
-NetworkMessage.cs：生成出来的 C# 协议类。
-```
-
-不要一开始就讲太多 Protobuf 语法。
-
-建议顺序：
-
-1. 先让学生知道 Unity 为什么需要 DLL。
-2. 再让学生知道 `.proto` 是客户端和服务端共同的协议合同。
-3. 再运行 `build_proto.bat` 生成 C#。
-4. 最后再解释 `BasePacket`、`Header`、`Body bytes`。
